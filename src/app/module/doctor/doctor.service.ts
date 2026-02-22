@@ -1,8 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { title } from 'node:process';
 import paginationHelper, { IOptions } from 'src/app/helper/pagenation';
 import { IFilterParams } from 'src/app/helper/pick';
 import { Prisma } from 'src/generated/prisma/client';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { UpdateDoctorDto } from './dto/update-doctor.dto';
+import { fileUpload } from 'src/app/helper/fileUpload';
 
 @Injectable()
 export class DoctorService {
@@ -19,18 +22,30 @@ export class DoctorService {
       'contactNumber',
       'address',
       'registationNumber',
-      'gender',
       'qualification',
       'currentWorkPlace',
       'designation',
-      'doctorSpecialies',
     ];
 
     if (searchTerm) {
       andConditions.push({
-        OR: searchableFields.map((field) => ({
-          [field]: { contains: searchTerm, mode: 'insensitive' },
-        })),
+        OR: [
+          ...searchableFields.map((field) => ({
+            [field]: { contains: searchTerm, mode: 'insensitive' },
+          })),
+          {
+            doctorSpecialies: {
+              some: {
+                specialies: {
+                  title: {
+                    contains: searchTerm,
+                    mode: 'insensitive',
+                  },
+                },
+              },
+            },
+          },
+        ],
       });
     }
 
@@ -62,5 +77,58 @@ export class DoctorService {
         limit,
       },
     };
+  }
+
+  async updateDoctor(
+    id: string,
+    updateDoctorDto: UpdateDoctorDto,
+    file?: Express.Multer.File,
+  ) {
+    const doctor = await this.prisma.doctor.findUnique({ where: { id } });
+    if (!doctor) throw new NotFoundException('Doctor profile not found');
+
+    if (file) {
+      const doctorImage = await fileUpload.uploadToCloudinary(file);
+      updateDoctorDto.profilePhoto = doctorImage.url;
+    }
+
+    const { specialies, ...doctorData } = updateDoctorDto;
+
+    if (specialies?.length) {
+      for (const s of specialies) {
+        if (s.isDeleted) {
+          // remove specialty
+          await this.prisma.doctorSpecialies.deleteMany({
+            where: { doctorId: id, specialiesId: s.specialtyId },
+          });
+        } else {
+          // add specialty (skip if already exists)
+          await this.prisma.doctorSpecialies.upsert({
+            where: {
+              specialiesId_doctorId: {
+                doctorId: id,
+                specialiesId: s.specialtyId,
+              },
+            },
+            create: { doctorId: id, specialiesId: s.specialtyId },
+            update: {}, // nothing to update
+          });
+        }
+      }
+    }
+
+    const result = await this.prisma.doctor.update({
+      where: { id },
+      data: doctorData,
+      include: {
+        doctorSpecialies: {
+          include: {
+            specialies: true,
+          },
+        },
+      },
+    });
+
+    return result;
   }
 }

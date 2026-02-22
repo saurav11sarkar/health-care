@@ -1,8 +1,22 @@
-import { Controller, Get, HttpCode, HttpStatus, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Put,
+  Req,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import { DoctorService } from './doctor.service';
 
 import type { Request } from 'express';
 import pick from 'src/app/helper/pick';
+import { UpdateDoctorDto } from './dto/update-doctor.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { fileUpload } from 'src/app/helper/fileUpload';
 
 @Controller('doctor')
 export class DoctorController {
@@ -31,6 +45,26 @@ export class DoctorController {
       message: 'Doctors retrieved successfully',
       meta: result.meta,
       data: result.data,
+    };
+  }
+
+  @Put(':id')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('profilePhoto', fileUpload.uploadConfig))
+  async updateDoctor(
+    @Param('id') id: string,
+    @Body() updateDoctorDto: UpdateDoctorDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    const result = await this.doctorService.updateDoctor(
+      id,
+      updateDoctorDto,
+      file,
+    );
+
+    return {
+      message: 'Doctor updated successfully',
+      data: result,
     };
   }
 }
