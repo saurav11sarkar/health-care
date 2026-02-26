@@ -42,4 +42,7 @@ export default {
     max: process.env.RATE_LIMIT_MAX,
     delay: process.env.RATE_LIMIT_DELAY,
   },
+  openai: {
+    apiKey: process.env.OPENAI_API_KEY,
+  },
 };

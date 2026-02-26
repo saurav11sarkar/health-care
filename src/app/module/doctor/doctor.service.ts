@@ -65,6 +65,13 @@ export class DoctorService {
       skip: skip,
       take: limit,
       orderBy: { [sortBy]: sortOrder },
+      include: {
+        doctorSpecialies: {
+          include: {
+            specialies: true,
+          },
+        },
+      },
     });
 
     const total = await this.prisma.doctor.count({ where: whereConditions });
@@ -94,41 +101,47 @@ export class DoctorService {
 
     const { specialies, ...doctorData } = updateDoctorDto;
 
-    if (specialies?.length) {
-      for (const s of specialies) {
-        if (s.isDeleted) {
-          // remove specialty
-          await this.prisma.doctorSpecialies.deleteMany({
-            where: { doctorId: id, specialiesId: s.specialtyId },
-          });
-        } else {
-          // add specialty (skip if already exists)
-          await this.prisma.doctorSpecialies.upsert({
-            where: {
-              specialiesId_doctorId: {
-                doctorId: id,
-                specialiesId: s.specialtyId,
+    const result = await this.prisma.$transaction(async (tnx) => {
+      if (specialies?.length) {
+        for (const s of specialies) {
+          if (s.isDeleted) {
+            // remove specialty
+            await tnx.doctorSpecialies.deleteMany({
+              where: { doctorId: id, specialiesId: s.specialtyId },
+            });
+          } else {
+            // add specialty (skip if already exists)
+            await tnx.doctorSpecialies.upsert({
+              where: {
+                specialiesId_doctorId: {
+                  doctorId: id,
+                  specialiesId: s.specialtyId,
+                },
               },
-            },
-            create: { doctorId: id, specialiesId: s.specialtyId },
-            update: {}, // nothing to update
-          });
+              create: { doctorId: id, specialiesId: s.specialtyId },
+              update: {}, // nothing to update
+            });
+          }
         }
       }
-    }
 
-    const result = await this.prisma.doctor.update({
-      where: { id },
-      data: doctorData,
-      include: {
-        doctorSpecialies: {
-          include: {
-            specialies: true,
+      const result = await tnx.doctor.update({
+        where: { id },
+        data: doctorData,
+        include: {
+          doctorSpecialies: {
+            include: {
+              specialies: true,
+            },
           },
         },
-      },
+      });
+
+      return result;
     });
 
     return result;
   }
+
+  async doctorSuggestion(payload: { symptoms: string }) {}
 }

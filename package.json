@@ -37,6 +37,7 @@
     "date-fns": "^4.1.0",
     "dotenv": "^17.2.3",
     "multer": "^2.0.2",
+    "openai": "^6.25.0",
     "pg": "^8.17.2",
     "prisma": "^7.4.0",
     "reflect-metadata": "^0.2.2",
