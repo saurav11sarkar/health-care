@@ -1,0 +1,54 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: healthcare_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: 123456
+      POSTGRES_DB: healthcare_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - healthcare_network
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d healthcare_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder # ← production এর বদলে builder stage
+    container_name: ph_healthcare_app
+    restart: unless-stopped
+    ports:
+      - '5000:5000'
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://postgres:123456@postgres:5432/healthcare_db?schema=public
+      NODE_ENV: development
+    command: npm run start:dev # ← watch mode command
+    volumes:
+      - .:/app # ← local folder → container sync
+      - /app/node_modules # ← node_modules override হবে না
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - healthcare_network
+
+networks:
+  healthcare_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
